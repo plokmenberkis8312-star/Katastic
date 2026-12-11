@@ -1,0 +1,51 @@
+name: Deploy Web (iPhone/PWA) ke GitHub Pages
+
+# Menerbitkan folder www dari ZIP sumber sebagai situs web. Tidak menyentuh workflow APK, package ID, keystore, maupun Secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      source_zip:
+        description: 'Path ZIP sumber di repo (contoh: katastic-v0_49_1.zip). Spasi boleh.'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.dep.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ekstrak ZIP dan ambil folder www
+        env:
+          SRC: ${{ inputs.source_zip }}
+        run: |
+          set -e
+          [ -f "$SRC" ] || { echo "ZIP tidak ditemukan di repo: $SRC"; exit 1; }
+          mkdir -p /tmp/src _site
+          unzip -q "$SRC" -d /tmp/src
+          IDX=$(find /tmp/src -path '*/www/index.html' -not -path '*/node_modules/*' | head -n1)
+          [ -n "$IDX" ] || { echo "www/index.html tidak ada di dalam ZIP"; exit 1; }
+          cp -r "$(dirname "$IDX")"/. _site/
+          touch _site/.nojekyll
+          ls -la _site
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: dep
+        uses: actions/deploy-pages@v4
